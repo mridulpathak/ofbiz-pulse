@@ -1,0 +1,5 @@
+data/dashboard.db
+groups.yaml
+__pycache__/
+*.pyc
+.venv/
