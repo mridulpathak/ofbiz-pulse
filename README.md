@@ -6,6 +6,8 @@ names and members are entirely up to you; nothing here is tied to any specific o
 
 ## Setup
 
+Requires Python 3.11+.
+
     python3 -m venv .venv
     source .venv/bin/activate
     pip install -r requirements.txt

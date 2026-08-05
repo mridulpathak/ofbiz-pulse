@@ -22,6 +22,9 @@ if not DB_PATH.exists():
 
 conn = get_connection(DB_PATH)
 issues_df = load_issues(conn)
+if issues_df.empty:
+    st.error(f"No issues found in {DB_PATH}. Run `python -m ingest.fetch_jira` to populate it.")
+    st.stop()
 comments_df = load_comments(conn)
 roster = load_roster(ROSTER_PATH)
 conn.close()
@@ -42,7 +45,7 @@ date_range = st.sidebar.date_input(
 if not isinstance(date_range, (tuple, list)):
     date_range = (date_range, date_range)
 start_date = pd.Timestamp(date_range[0])
-end_date = pd.Timestamp(date_range[1]) if len(date_range) > 1 else pd.Timestamp(date_range[0])
+end_date = pd.Timestamp(date_range[1]) + pd.Timedelta(days=1) - pd.Timedelta(nanoseconds=1)
 
 summary = summary_counts(issues_df, comments_df, roster, start_date, end_date, selected_groups)
 col1, col2, col3 = st.columns(3)

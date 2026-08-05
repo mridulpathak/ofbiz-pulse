@@ -1,6 +1,7 @@
 import pandas as pd
 
-from dashboard.data import contributor_activity, issue_mix, summary_counts
+from dashboard.data import contributor_activity, issue_mix, load_comments, load_issues, summary_counts
+from ingest.db import get_connection, init_db, upsert_comment, upsert_issue
 
 ROSTER = {"acme": {"jdoe"}}
 
@@ -68,3 +69,25 @@ def test_summary_counts_unions_reported_resolved_and_commented_issues():
         selected_groups=["acme", "Ungrouped"],
     )
     assert summary == {"total_issues": 2, "total_contributors": 2, "total_comments": 2}
+
+
+def test_load_issues_and_comments_normalize_tz_aware_timestamps(tmp_path):
+    db_path = tmp_path / "test.db"
+    conn = get_connection(db_path)
+    init_db(conn)
+    upsert_issue(conn, {
+        "key": "OFBIZ-1", "issue_type": "Bug", "priority": "Major", "status": "Open",
+        "created_date": "2024-01-05T10:00:00.000+0000", "resolved_date": None,
+        "resolution": None, "reporter_username": "jdoe", "assignee_username": None,
+        "resolved_by_username": None,
+    })
+    upsert_comment(conn, {"id": 1, "issue_key": "OFBIZ-1", "author_username": "jdoe", "created_date": "2024-01-06T10:00:00.000+0000"})
+
+    issues_df = load_issues(conn)
+    comments_df = load_comments(conn)
+    conn.close()
+
+    assert issues_df["created_date"].dt.tz is None
+    assert issues_df.loc[0, "created_date"] == pd.Timestamp("2024-01-05 10:00:00")
+    assert comments_df["created_date"].dt.tz is None
+    assert comments_df.loc[0, "created_date"] == pd.Timestamp("2024-01-06 10:00:00")
