@@ -1,4 +1,3 @@
-# dashboard/app.py
 import sys
 from datetime import date
 from pathlib import Path
@@ -53,9 +52,11 @@ end_date = pd.Timestamp(date_range[1]) + pd.Timedelta(days=1) - pd.Timedelta(nan
 available_contributors = sorted(
     contributor_activity(issues_df, comments_df, roster, start_date, end_date, selected_groups)["username"]
 )
-selected_contributors = st.sidebar.multiselect(
-    "Contributors", options=available_contributors, default=available_contributors
-)
+show_all_contributors = st.sidebar.checkbox("All contributors", value=True)
+if show_all_contributors:
+    selected_contributors = available_contributors
+else:
+    selected_contributors = st.sidebar.multiselect("Contributors", options=available_contributors, default=[])
 
 summary = summary_counts(issues_df, comments_df, roster, start_date, end_date, selected_groups, selected_contributors)
 col1, col2, col3 = st.columns(3)
@@ -68,7 +69,7 @@ activity = contributor_activity(
     issues_df, comments_df, roster, start_date, end_date, selected_groups, selected_contributors
 )
 if activity.empty:
-    st.info("No activity in this range for the selected groups.")
+    st.info("No activity in this range for the selected filters.")
 else:
     st.bar_chart(activity.set_index("username")["total_activity"].head(15))
     total_row = pd.DataFrame([{
@@ -80,7 +81,7 @@ else:
         "group": "",
         "total_activity": summary["total_issues_reported"] + summary["total_issues_resolved"] + summary["total_comments"],
     }])
-    display_table = pd.concat([activity, total_row], ignore_index=True)
+    display_table = pd.concat([total_row, activity], ignore_index=True)
     st.dataframe(display_table, width="stretch")
 
 st.subheader("Issue type & priority mix")

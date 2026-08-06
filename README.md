@@ -1,7 +1,8 @@
 # OFBiz Pulse — Jira Activity (MVP)
 
-Local-only dashboard tracking Apache OFBiz Jira activity (contributor activity, issue
-type/priority mix), filterable by contributor group. Generic and open-source — group
+Local-only dashboard tracking Apache OFBiz Jira activity (contributor activity —
+including a distinct issues-worked-on count and totals — plus issue type/priority mix),
+filterable by contributor group and by individual contributor. Generic and open-source — group
 names and members are entirely up to you; nothing here is tied to any specific organization.
 
 ## Setup
@@ -33,7 +34,8 @@ any time — it's always a full re-pull, upserted by issue key, so nothing is du
 
     streamlit run dashboard/app.py
 
-Opens a browser tab with the dashboard. Use the sidebar to filter by group and date range.
+Opens a browser tab with the dashboard. Use the sidebar to filter by group, date range, and
+individual contributor.
 This runs entirely on your own machine — the dashboard itself and your real roster data are
 never hosted or exposed, even though this repo's source code is public.
 
