@@ -1,4 +1,3 @@
-# dashboard/data.py
 import pandas as pd
 
 from dashboard.groups import group_for
