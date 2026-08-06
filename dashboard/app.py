@@ -1,4 +1,5 @@
 import sys
+from datetime import date
 from pathlib import Path
 
 import pandas as pd
@@ -36,11 +37,12 @@ selected_groups = st.sidebar.multiselect("Groups", options=all_groups, default=a
 
 min_date = issues_df["created_date"].min()
 max_date = issues_df["created_date"].max()
+max_value = max(max_date.date(), date.today())
 date_range = st.sidebar.date_input(
     "Date range",
     value=(min_date.date(), max_date.date()),
     min_value=min_date.date(),
-    max_value=max_date.date(),
+    max_value=max_value,
 )
 if not isinstance(date_range, (tuple, list)):
     date_range = (date_range, date_range)
