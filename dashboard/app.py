@@ -1,3 +1,4 @@
+# dashboard/app.py
 import sys
 from datetime import date
 from pathlib import Path
@@ -49,22 +50,41 @@ if not isinstance(date_range, (tuple, list)):
 start_date = pd.Timestamp(date_range[0])
 end_date = pd.Timestamp(date_range[1]) + pd.Timedelta(days=1) - pd.Timedelta(nanoseconds=1)
 
-summary = summary_counts(issues_df, comments_df, roster, start_date, end_date, selected_groups)
+available_contributors = sorted(
+    contributor_activity(issues_df, comments_df, roster, start_date, end_date, selected_groups)["username"]
+)
+selected_contributors = st.sidebar.multiselect(
+    "Contributors", options=available_contributors, default=available_contributors
+)
+
+summary = summary_counts(issues_df, comments_df, roster, start_date, end_date, selected_groups, selected_contributors)
 col1, col2, col3 = st.columns(3)
 col1.metric("Issues touched", summary["total_issues"])
 col2.metric("Contributors", summary["total_contributors"])
 col3.metric("Comments", summary["total_comments"])
 
 st.subheader("Contributor activity")
-activity = contributor_activity(issues_df, comments_df, roster, start_date, end_date, selected_groups)
+activity = contributor_activity(
+    issues_df, comments_df, roster, start_date, end_date, selected_groups, selected_contributors
+)
 if activity.empty:
     st.info("No activity in this range for the selected groups.")
 else:
     st.bar_chart(activity.set_index("username")["total_activity"].head(15))
-    st.dataframe(activity, width="stretch")
+    total_row = pd.DataFrame([{
+        "username": "Total",
+        "issues_reported": summary["total_issues_reported"],
+        "issues_resolved": summary["total_issues_resolved"],
+        "comments_made": summary["total_comments"],
+        "issues_worked_on": summary["total_issues"],
+        "group": "",
+        "total_activity": summary["total_issues_reported"] + summary["total_issues_resolved"] + summary["total_comments"],
+    }])
+    display_table = pd.concat([activity, total_row], ignore_index=True)
+    st.dataframe(display_table, width="stretch")
 
 st.subheader("Issue type & priority mix")
-by_type, by_priority = issue_mix(issues_df, roster, start_date, end_date, selected_groups)
+by_type, by_priority = issue_mix(issues_df, roster, start_date, end_date, selected_groups, selected_contributors)
 mix_col1, mix_col2 = st.columns(2)
 with mix_col1:
     st.caption("By type")
