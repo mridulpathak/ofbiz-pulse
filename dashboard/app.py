@@ -1,0 +1,74 @@
+import sys
+from datetime import date
+from pathlib import Path
+
+import pandas as pd
+import streamlit as st
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from dashboard.data import contributor_activity, issue_mix, load_comments, load_issues, summary_counts
+from dashboard.groups import load_roster
+from ingest.db import get_connection
+
+DB_PATH = Path(__file__).resolve().parent.parent / "data" / "dashboard.db"
+ROSTER_PATH = Path(__file__).resolve().parent.parent / "groups.yaml"
+
+st.set_page_config(page_title="OFBiz Jira Activity", layout="wide")
+st.title("OFBiz Jira Activity")
+
+if not DB_PATH.exists():
+    st.error(f"No database found at {DB_PATH}. Run `python -m ingest.fetch_jira` first.")
+    st.stop()
+
+conn = get_connection(DB_PATH)
+issues_df = load_issues(conn)
+if issues_df.empty:
+    st.error(f"No issues found in {DB_PATH}. Run `python -m ingest.fetch_jira` to populate it.")
+    st.stop()
+comments_df = load_comments(conn)
+roster = load_roster(ROSTER_PATH)
+conn.close()
+
+all_groups = sorted(roster.keys()) + ["Ungrouped"]
+
+st.sidebar.header("Filters")
+selected_groups = st.sidebar.multiselect("Groups", options=all_groups, default=all_groups)
+
+min_date = issues_df["created_date"].min()
+max_date = issues_df["created_date"].max()
+max_value = max(max_date.date(), date.today())
+date_range = st.sidebar.date_input(
+    "Date range",
+    value=(min_date.date(), max_date.date()),
+    min_value=min_date.date(),
+    max_value=max_value,
+)
+if not isinstance(date_range, (tuple, list)):
+    date_range = (date_range, date_range)
+start_date = pd.Timestamp(date_range[0])
+end_date = pd.Timestamp(date_range[1]) + pd.Timedelta(days=1) - pd.Timedelta(nanoseconds=1)
+
+summary = summary_counts(issues_df, comments_df, roster, start_date, end_date, selected_groups)
+col1, col2, col3 = st.columns(3)
+col1.metric("Issues touched", summary["total_issues"])
+col2.metric("Contributors", summary["total_contributors"])
+col3.metric("Comments", summary["total_comments"])
+
+st.subheader("Contributor activity")
+activity = contributor_activity(issues_df, comments_df, roster, start_date, end_date, selected_groups)
+if activity.empty:
+    st.info("No activity in this range for the selected groups.")
+else:
+    st.bar_chart(activity.set_index("username")["total_activity"].head(15))
+    st.dataframe(activity, width="stretch")
+
+st.subheader("Issue type & priority mix")
+by_type, by_priority = issue_mix(issues_df, roster, start_date, end_date, selected_groups)
+mix_col1, mix_col2 = st.columns(2)
+with mix_col1:
+    st.caption("By type")
+    st.bar_chart(by_type.set_index("issue_type")["count"])
+with mix_col2:
+    st.caption("By priority")
+    st.bar_chart(by_priority.set_index("priority")["count"])

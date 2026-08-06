@@ -1,0 +1,8 @@
+# Map group names to member usernames/emails (case-insensitive match).
+# Anyone not listed here shows up in the dashboard as "Ungrouped".
+#
+# Copy this file to groups.yaml (gitignored) and fill in your real roster —
+# groups.yaml is what the dashboard actually reads.
+acme-corp:
+  - jdoe
+  - jane.doe@example.com
