@@ -69,3 +69,15 @@ def test_fetch_all_issues_raises_after_max_retries():
     session = FakeSession([(500, {}), (500, {}), (500, {})])
     with pytest.raises(RuntimeError):
         list(fetch_all_issues(page_size=2, session=session))
+
+
+def test_search_jql_includes_updated_since_when_provided():
+    session = FakeSession([(200, {"total": 1, "issues": [_issue("OFBIZ-1")]})])
+    list(fetch_all_issues(page_size=2, session=session, updated_since="2026/08/01 00:00"))
+    assert session.calls[0]["jql"] == 'project = OFBIZ AND updated >= "2026/08/01 00:00" ORDER BY key ASC'
+
+
+def test_search_jql_omits_updated_since_when_not_provided():
+    session = FakeSession([(200, {"total": 1, "issues": [_issue("OFBIZ-1")]})])
+    list(fetch_all_issues(page_size=2, session=session))
+    assert session.calls[0]["jql"] == "project = OFBIZ ORDER BY key ASC"
