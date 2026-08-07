@@ -5,11 +5,11 @@ import requests
 SEARCH_FIELDS = "issuetype,priority,status,created,resolutiondate,resolution,reporter,assignee,comment"
 
 
-def fetch_all_issues(base_url="https://issues.apache.org/jira", project="OFBIZ", page_size=100, session=None):
+def fetch_all_issues(base_url="https://issues.apache.org/jira", project="OFBIZ", page_size=100, session=None, updated_since=None):
     session = session or requests.Session()
     start_at = 0
     while True:
-        data = _search(session, base_url, project, start_at, page_size)
+        data = _search(session, base_url, project, start_at, page_size, updated_since=updated_since)
         issues = data.get("issues", [])
         if not issues:
             return
@@ -20,10 +20,14 @@ def fetch_all_issues(base_url="https://issues.apache.org/jira", project="OFBIZ",
             return
 
 
-def _search(session, base_url, project, start_at, page_size, max_retries=3):
+def _search(session, base_url, project, start_at, page_size, updated_since=None, max_retries=3):
     url = f"{base_url}/rest/api/2/search"
+    jql = f"project = {project}"
+    if updated_since:
+        jql += f' AND updated >= "{updated_since}"'
+    jql += " ORDER BY key ASC"
     params = {
-        "jql": f"project = {project} ORDER BY key ASC",
+        "jql": jql,
         "expand": "changelog",
         "fields": SEARCH_FIELDS,
         "startAt": start_at,
