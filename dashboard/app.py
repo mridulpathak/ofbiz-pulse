@@ -9,7 +9,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from dashboard.data import contributor_activity, issue_mix, load_comments, load_issues, summary_counts
 from dashboard.groups import load_roster
-from ingest.db import get_connection
+from ingest.db import get_connection, get_last_synced_at
+from ingest.fetch_jira import run
 
 DB_PATH = Path(__file__).resolve().parent.parent / "data" / "dashboard.db"
 ROSTER_PATH = Path(__file__).resolve().parent.parent / "groups.yaml"
@@ -28,11 +29,25 @@ if issues_df.empty:
     st.stop()
 comments_df = load_comments(conn)
 roster = load_roster(ROSTER_PATH)
+last_synced_at = get_last_synced_at(conn, "jira")
 conn.close()
 
 all_groups = sorted(roster.keys()) + ["Ungrouped"]
 
 st.sidebar.header("Filters")
+
+if st.sidebar.button("🔄 Refresh from Jira"):
+    try:
+        with st.spinner("Syncing with Jira..."):
+            result = run(DB_PATH)
+    except Exception as e:
+        st.sidebar.error(f"Sync failed: {e}")
+    else:
+        st.sidebar.success(f"Synced {result['issue_count']} issues, {result['comment_count']} comments")
+        st.rerun()
+
+st.sidebar.caption(f"Last synced: {last_synced_at}" if last_synced_at else "Never synced yet")
+
 selected_groups = st.sidebar.multiselect("Groups", options=all_groups, default=all_groups)
 
 min_date = issues_df["created_date"].min()
