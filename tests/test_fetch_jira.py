@@ -1,6 +1,9 @@
-# tests/test_fetch_jira.py
-from ingest.db import get_connection
+from datetime import datetime
+
+from ingest.db import get_connection, get_last_synced_at, init_db, set_last_synced_at
 from ingest.fetch_jira import run
+
+import pytest
 
 
 class FakeResponse:
@@ -18,9 +21,16 @@ class FakeResponse:
 class FakeSession:
     def __init__(self, responses):
         self._responses = list(responses)
+        self.calls = []
 
     def get(self, url, params=None, timeout=None):
+        self.calls.append(dict(params))
         return FakeResponse(*self._responses.pop(0))
+
+
+@pytest.fixture(autouse=True)
+def no_sleep(monkeypatch):
+    monkeypatch.setattr("ingest.jira_client.time.sleep", lambda seconds: None)
 
 
 def _raw_issue(key, comments=None):
@@ -75,4 +85,59 @@ def test_run_is_safe_to_rerun(tmp_path):
     assert result == {"issue_count": 1, "comment_count": 0}
     conn = get_connection(db_path)
     assert conn.execute("SELECT COUNT(*) FROM issues").fetchone()[0] == 1
+    conn.close()
+
+
+def test_run_uses_full_jql_when_no_prior_sync(tmp_path):
+    db_path = tmp_path / "test.db"
+    session = FakeSession([(200, {"total": 1, "issues": [_raw_issue("OFBIZ-1")]})])
+    run(db_path, session=session)
+    assert session.calls[0]["jql"] == "project = OFBIZ ORDER BY key ASC"
+
+
+def test_run_uses_incremental_jql_when_prior_sync_exists(tmp_path):
+    db_path = tmp_path / "test.db"
+    conn = get_connection(db_path)
+    init_db(conn)
+    set_last_synced_at(conn, "jira", "2026/08/01 00:00")
+    conn.close()
+
+    session = FakeSession([(200, {"total": 1, "issues": [_raw_issue("OFBIZ-1")]})])
+    run(db_path, session=session)
+    assert session.calls[0]["jql"] == 'project = OFBIZ AND updated >= "2026/08/01 00:00" ORDER BY key ASC'
+
+
+def test_run_force_full_ignores_prior_sync(tmp_path):
+    db_path = tmp_path / "test.db"
+    conn = get_connection(db_path)
+    init_db(conn)
+    set_last_synced_at(conn, "jira", "2026/08/01 00:00")
+    conn.close()
+
+    session = FakeSession([(200, {"total": 1, "issues": [_raw_issue("OFBIZ-1")]})])
+    run(db_path, session=session, force_full=True)
+    assert session.calls[0]["jql"] == "project = OFBIZ ORDER BY key ASC"
+
+
+def test_run_writes_watermark_using_run_started_time_minus_buffer(tmp_path):
+    db_path = tmp_path / "test.db"
+    session = FakeSession([(200, {"total": 1, "issues": [_raw_issue("OFBIZ-1")]})])
+    fixed_now = datetime(2026, 8, 7, 14, 35)
+
+    run(db_path, session=session, now=fixed_now)
+
+    conn = get_connection(db_path)
+    assert get_last_synced_at(conn, "jira") == "2026/08/07 14:30"
+    conn.close()
+
+
+def test_run_does_not_advance_watermark_on_failure(tmp_path):
+    db_path = tmp_path / "test.db"
+    failing_session = FakeSession([(500, {}), (500, {}), (500, {})])
+
+    with pytest.raises(RuntimeError):
+        run(db_path, session=failing_session)
+
+    conn = get_connection(db_path)
+    assert get_last_synced_at(conn, "jira") is None
     conn.close()
