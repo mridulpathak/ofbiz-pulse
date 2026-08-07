@@ -21,6 +21,11 @@ CREATE TABLE IF NOT EXISTS comments (
     author_username TEXT,
     created_date TEXT
 );
+
+CREATE TABLE IF NOT EXISTS sync_state (
+    source TEXT PRIMARY KEY,
+    last_synced_at TEXT
+);
 """
 
 _ISSUE_UPSERT = """
@@ -69,4 +74,23 @@ def upsert_issue(conn, issue):
 
 def upsert_comment(conn, comment):
     conn.execute(_COMMENT_UPSERT, comment)
+    conn.commit()
+
+
+def get_last_synced_at(conn, source):
+    row = conn.execute(
+        "SELECT last_synced_at FROM sync_state WHERE source = ?", (source,)
+    ).fetchone()
+    return row[0] if row else None
+
+
+def set_last_synced_at(conn, source, timestamp):
+    conn.execute(
+        """
+        INSERT INTO sync_state (source, last_synced_at)
+        VALUES (:source, :timestamp)
+        ON CONFLICT(source) DO UPDATE SET last_synced_at = excluded.last_synced_at
+        """,
+        {"source": source, "timestamp": timestamp},
+    )
     conn.commit()
