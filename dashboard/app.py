@@ -10,7 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from dashboard.data import contributor_activity, issue_mix, load_comments, load_issues, summary_counts
 from dashboard.groups import load_roster
 from ingest.db import get_connection, get_last_synced_at
-from ingest.fetch_jira import run
+from ingest.fetch_jira import SYNC_SOURCE, run
 
 DB_PATH = Path(__file__).resolve().parent.parent / "data" / "dashboard.db"
 ROSTER_PATH = Path(__file__).resolve().parent.parent / "groups.yaml"
@@ -29,7 +29,7 @@ if issues_df.empty:
     st.stop()
 comments_df = load_comments(conn)
 roster = load_roster(ROSTER_PATH)
-last_synced_at = get_last_synced_at(conn, "jira")
+last_synced_at = get_last_synced_at(conn, SYNC_SOURCE)
 conn.close()
 
 all_groups = sorted(roster.keys()) + ["Ungrouped"]

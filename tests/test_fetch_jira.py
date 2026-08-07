@@ -141,3 +141,41 @@ def test_run_does_not_advance_watermark_on_failure(tmp_path):
     conn = get_connection(db_path)
     assert get_last_synced_at(conn, "jira") is None
     conn.close()
+
+
+def test_run_does_not_advance_watermark_after_partial_success_then_failure(tmp_path):
+    db_path = tmp_path / "test.db"
+    session = FakeSession([
+        (200, {"total": 2, "issues": [_raw_issue("OFBIZ-1")]}),
+        (500, {}), (500, {}), (500, {}),
+    ])
+
+    with pytest.raises(RuntimeError):
+        run(db_path, session=session)
+
+    conn = get_connection(db_path)
+    # OFBIZ-1 from the first (successful) page was committed -- upserts are idempotent,
+    # so this is harmless -- but the watermark must NOT have advanced, since the run as a
+    # whole failed on page 2. The next run must still treat this as needing that data.
+    assert conn.execute("SELECT COUNT(*) FROM issues").fetchone()[0] == 1
+    assert get_last_synced_at(conn, "jira") is None
+    conn.close()
+
+
+def test_run_force_full_still_writes_fresh_watermark_on_success(tmp_path):
+    db_path = tmp_path / "test.db"
+    conn = get_connection(db_path)
+    init_db(conn)
+    set_last_synced_at(conn, "jira", "2026/08/01 00:00")
+    conn.close()
+
+    session = FakeSession([(200, {"total": 1, "issues": [_raw_issue("OFBIZ-1")]})])
+    fixed_now = datetime(2026, 8, 7, 14, 35)
+
+    run(db_path, session=session, force_full=True, now=fixed_now)
+
+    conn = get_connection(db_path)
+    # force_full ignores the OLD watermark for the JQL, but a successful run must still
+    # write a fresh one -- this must not be silently skipped by a `if not force_full:` guard.
+    assert get_last_synced_at(conn, "jira") == "2026/08/07 14:30"
+    conn.close()
